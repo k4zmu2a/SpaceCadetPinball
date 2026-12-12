@@ -25,7 +25,8 @@ For Maelstrom, place your own unmodified `TEST.DAT`, all `SOUND*.WAV` files, and
 
 Maelstrom from "Frosting.ver.4.40.106 Beta 2.English" aka Microsoft Plus Beta for Windows 95 are the Best version 
 
-![ALPHAPINBALL]([alpha.PNG))
+![ALPHAPINBALL](alpha.PNG)
+
 
 ## How to play
 
