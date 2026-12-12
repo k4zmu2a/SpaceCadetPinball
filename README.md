@@ -11,6 +11,15 @@ Reverse engineering of `3D Pinball for Windows - Space Cadet`, a game bundled wi
 Place compiled executable into a folder containing original game resources (not included).\
 Supports data files from Windows and Full Tilt versions of the game.
 
+For the Windows 4.40.050 alpha (Maelstrom), put `TEST.DAT`, `SOUND*.WAV`,
+and `PINBALL.MID` together next to the executable. This mode supports the
+original table, sounds, music, the skill shot, bumper boosts, drop-target and
+stand-up target banks, sink routing, and the extra ball and ball blocker from Hyperspace.
+The fourth Hyperspace shot enables the ball lock, and the fifth starts
+three-ball multiball. Multiball also starts on the third successful lock.
+See the [Maelstrom release notes](MAELSTROM_RELEASE_NOTES.md) for fixes, verification,
+and known differences from the original alpha.
+
 ## Known source ports
 
 | Platform           | Author          | URL                                                                                                        |
