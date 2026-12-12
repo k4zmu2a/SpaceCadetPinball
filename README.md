@@ -6,6 +6,27 @@
 
 Reverse engineering of `3D Pinball for Windows - Space Cadet`, a game bundled with Windows.
 
+# Maelstrom alpha support for SpaceCadetPinball
+
+This source snapshot adds support for **3D Pinball for Windows 4.40.050 Alpha (Maelstrom)**. It is based on [k4zmu2a/SpaceCadetPinball at `cb9b7b8`](https://github.com/k4zmu2a/SpaceCadetPinball/tree/cb9b7b886244a27773f66b0b19fdc2998392565e) and retains the upstream [MIT license](LICENSE). The fixes below address differences in the port identified by comparison with the original alpha `PINBALL.exe`.
+
+## What changed
+
+| Area | Fix in the port |
+| --- | --- |
+| Loading and display | Recognizes the alpha's `TEST.DAT`, displays the Maelstrom artwork and window title, handles the alpha's right-aligned score fields and player score displays, and places messages in the panels even though the table has no text-box records. |
+| Audio resources | Loads the original loose WAV files and supports `PINBALL.MID`. The alpha's `...` sound record is treated as a silent placeholder. |
+| Plunger | Plays `SOUND111.WAV` immediately and at each 200 ms pullback step. Plays `SOUND22.WAV` on manual release and direct launch. Feeding a ball into the lane no longer plays the pullback sound; gate sounds can still play as the gates move. |
+| Lamps and animations | Restores launch-lane lamps, gate indicators, rebound flashes, flipper-controlled lamp rotation, rollover timing, spinner animation scheduling, and sink arrows. Sink routing now uses the selected destination rather than always ejecting from the entry hole. |
+| Skill shot and targets | Restores the skill-shot scoring sequence, bumper boosts, drop-target and stand-up target awards, multiplier decay, ramp awards, replay credits, bonus collection, and jackpot collection. |
+| Hyperspace and ball handling | Implements the extra ball, ball blocker, and physical ball lock. The current port starts three-ball multiball on the fifth Hyperspace shot or on the third successful lock. Drain handling keeps the remaining balls in play and plays the drain sound for each lost ball. |
+
+For Maelstrom, place your own unmodified `TEST.DAT`, all `SOUND*.WAV` files, and `PINBALL.MIDI` next to `bin/SpaceCadetPinball.exe`
+
+Maelstrom from "Frosting.ver.4.40.106 Beta 2.English" aka Microsoft Plus Beta for Windows 95 are the Best version 
+
+![ALPHAPINBALL](/alpha.png)
+
 ## How to play
 
 Place compiled executable into a folder containing original game resources (not included).\
