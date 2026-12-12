@@ -25,7 +25,7 @@ For Maelstrom, place your own unmodified `TEST.DAT`, all `SOUND*.WAV` files, and
 
 Maelstrom from "Frosting.ver.4.40.106 Beta 2.English" aka Microsoft Plus Beta for Windows 95 are the Best version 
 
-![ALPHAPINBALL](/alpha.png)
+![ALPHAPINBALL]([/alpha.png](https://github.com/GreyMerlin85/SpaceCadetPinball-MAELSTROM/blob/master/alpha.PNG))
 
 ## How to play
 
