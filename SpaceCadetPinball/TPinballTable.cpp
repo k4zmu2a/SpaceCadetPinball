@@ -78,6 +78,7 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 	ScoreBallcount = score::create("ballcount1", render::background_bitmap);
 	ScorePlayerNumber1 = score::create("player_number1", render::background_bitmap);
 	int groupIndexObjects = loader::query_handle("table_objects");
+	const auto ballLockGroup = pb::AlphaMode ? loader::query_handle("a_kout1") : -1;
 
 	short* shortArr = loader::query_iattribute(groupIndexObjects, 1025, &shortArrLength);
 	if (shortArrLength > 0)
@@ -119,7 +120,7 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				new TBlocker(this, groupIndex);
 				break;
 			case 1012:
-				new TKickout(this, groupIndex, true);
+				new TKickout(this, groupIndex, groupIndex != ballLockGroup);
 				break;
 			case 1013:
 				new TGate(this, groupIndex);
@@ -185,8 +186,17 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 	}
 
 	render::build_occlude_list();
-	pb::InfoTextBox = dynamic_cast<TTextBox*>(find_component("info_text_box"));
-	pb::MissTextBox = dynamic_cast<TTextBox*>(find_component("mission_text_box"));
+	if (pb::AlphaMode)
+	{
+		// The Maelstrom artwork has message panels but no text-box records.
+		pb::InfoTextBox = new TTextBox(this, -1, {395, 338, 183, 28});
+		pb::MissTextBox = new TTextBox(this, -1, {395, 366, 183, 28});
+	}
+	else
+	{
+		pb::InfoTextBox = dynamic_cast<TTextBox*>(find_component("info_text_box"));
+		pb::MissTextBox = dynamic_cast<TTextBox*>(find_component("mission_text_box"));
+	}
 	control::make_links(this);
 }
 
@@ -439,9 +449,19 @@ int TPinballTable::Message(MessageCode code, float value)
 			score::set(ScorePlayerNumber1, CurrentPlayer + 1);
 			score::update(ScorePlayerNumber1);
 
-			for (auto scoreIndex = 4 - PlayerCount; scoreIndex > 0; scoreIndex--)
+			if (pb::AlphaMode)
 			{
-				score::set(PlayerScores[scoreIndex].ScoreStruct, -1);
+				for (int index = 0; index < 4; ++index)
+				{
+					auto display = PlayerScores[index].ScoreStruct;
+					score::set(display, index < PlayerCount ? 0 : -1);
+					score::update(display);
+				}
+			}
+			else
+			{
+				for (auto scoreIndex = 4 - PlayerCount; scoreIndex > 0; scoreIndex--)
+					score::set(PlayerScores[scoreIndex].ScoreStruct, -1);
 			}
 
 			JackpotScoreFlag = false;
@@ -576,10 +596,10 @@ int TPinballTable::Message(MessageCode code, float value)
 		LightShowTimer = 0;
 		ScoreMultiplier = 0;
 		ScoreAdded = 0;
-		ReflexShotScore = 0;
-		BonusScore = 10000;
+		ReflexShotScore = pb::AlphaMode ? 25000 : 0;
+		BonusScore = pb::AlphaMode ? 0 : 10000;
 		BonusScoreFlag = false;
-		JackpotScore = 20000;
+		JackpotScore = pb::AlphaMode ? 0 : 20000;
 		JackpotScoreFlag = false;
 		UnknownP71 = 0;
 		ExtraBalls = 0;
@@ -588,6 +608,7 @@ int TPinballTable::Message(MessageCode code, float value)
 		MultiballFlag = false;
 		UnknownP78 = 0;
 		ReplayActiveFlag = 0;
+		AlphaReplays = 0;
 		ReplayTimer = 0;
 		TiltLockFlag = 0;
 		break;

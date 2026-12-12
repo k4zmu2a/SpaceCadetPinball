@@ -17,7 +17,7 @@ public:
 	TTextBoxMessage* CurrentMessage;
 	TTextBoxMessage* PreviousMessage;
 
-	TTextBox(TPinballTable* table, int groupIndex);
+	TTextBox(TPinballTable* table, int groupIndex, SDL_Rect bounds = {});
 	~TTextBox() override;
 	int Message(MessageCode code, float value) override;
 	void Clear(bool lowPriorityOnly = false);

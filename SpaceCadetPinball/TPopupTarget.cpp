@@ -19,10 +19,15 @@ int TPopupTarget::Message(MessageCode code, float value)
 	switch (code)
 	{
 	case MessageCode::TPopupTargetDisable:
+		if (Timer)
+			timer::kill(Timer);
+		Timer = 0;
 		ActiveFlag = 0;
 		SpriteSet(-1);
 		break;
 	case MessageCode::TPopupTargetEnable:
+		if (Timer)
+			timer::kill(Timer);
 		Timer = timer::set(TimerTime, this, TimerExpired);
 		break;
 	case MessageCode::PlayerChanged:

@@ -4,6 +4,7 @@
 
 #include "control.h"
 #include "loader.h"
+#include "pb.h"
 #include "render.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -43,7 +44,8 @@ int TLight::Message(MessageCode code, float value)
 	case MessageCode::PlayerChanged:
 		{
 			auto playerPtr = &PlayerData[PinballTable->CurrentPlayer];
-			playerPtr->FlasherOnFlag = FlasherOnFlag;
+			// Alpha bonus flashes are timed effects, including those started on drain.
+			playerPtr->FlasherOnFlag = FlasherOnFlag && (!pb::AlphaMode || !TimeoutTimer);
 			playerPtr->LightOnBmpIndex = LightOnBmpIndex;
 			playerPtr->LightOnFlag = LightOnFlag;
 			playerPtr->MessageField = MessageField;

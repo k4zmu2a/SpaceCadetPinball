@@ -71,7 +71,9 @@ int TBumper::Message(MessageCode code, float value)
 			playerPtr = &PlayerData[static_cast<int>(floor(value))];
 			BmpIndex = playerPtr->BmpIndex;
 			MessageField = playerPtr->MessageField;
-			TBumper::Message(MessageCode::TBumperSetBmpIndex, static_cast<float>(BmpIndex));
+			if (Timer)
+				timer::kill(Timer);
+			TimerExpired(0, this);
 			break;
 		}
 	case MessageCode::Reset:

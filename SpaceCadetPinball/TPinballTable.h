@@ -94,6 +94,7 @@ public:
 	bool MultiballFlag;
 	int UnknownP78{};
 	int ReplayActiveFlag{};
+	int AlphaReplays{};
 	int ReplayTimer;
 	int UnknownP81{};
 	int UnknownP82{};

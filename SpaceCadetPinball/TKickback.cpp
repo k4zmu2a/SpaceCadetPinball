@@ -5,6 +5,7 @@
 #include "control.h"
 #include "loader.h"
 #include "maths.h"
+#include "pb.h"
 #include "render.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -61,7 +62,8 @@ void TKickback::TimerExpired(int timerId, void* caller)
 	{
 		kick->Threshold = 0.0;
 		kick->Timer = timer::set(kick->TimerTime2, kick, TimerExpired);
-		loader::play_sound(kick->HardHitSoundId, kick, "TKickback");
+		if (!pb::AlphaMode)
+			loader::play_sound(kick->HardHitSoundId, kick, "TKickback");
 		kick->SpriteSet(1);
 	}
 	else

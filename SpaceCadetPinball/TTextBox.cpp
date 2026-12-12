@@ -10,12 +10,12 @@
 #include "timer.h"
 
 
-TTextBox::TTextBox(TPinballTable* table, int groupIndex) : TPinballComponent(table, groupIndex, true)
+TTextBox::TTextBox(TPinballTable* table, int groupIndex, SDL_Rect bounds) : TPinballComponent(table, groupIndex, true)
 {
-	OffsetX = 0;
-	OffsetY = 0;
-	Width = 0;
-	Height = 0;
+	OffsetX = bounds.x;
+	OffsetY = bounds.y;
+	Width = bounds.w;
+	Height = bounds.h;
 	BgBmp = render::background_bitmap;
 	Font = score::msg_fontp;
 	CurrentMessage = nullptr;

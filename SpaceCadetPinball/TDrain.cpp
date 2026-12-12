@@ -4,6 +4,7 @@
 
 #include "control.h"
 #include "loader.h"
+#include "pb.h"
 #include "TBall.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -30,6 +31,9 @@ int TDrain::Message(MessageCode code, float value)
 
 void TDrain::Collision(TBall* ball, vector2* nextPosition, vector2* direction, float distance, TEdgeSegment* edge)
 {
+	if (pb::AlphaMode && !ball->ActiveFlag)
+		return;
+
 	ball->Disable();
 	--PinballTable->MultiballCount;
 	if (PinballTable->MultiballCount <= 0)
@@ -44,5 +48,6 @@ void TDrain::Collision(TBall* ball, vector2* nextPosition, vector2* direction, f
 void TDrain::TimerCallback(int timerId, void* caller)
 {
 	auto drain = static_cast<TDrain*>(caller);
+	drain->Timer = 0;
 	control::handler(MessageCode::ControlTimerExpired, drain);
 }

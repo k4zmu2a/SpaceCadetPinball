@@ -73,6 +73,9 @@ void TFlagSpinner::Collision(TBall* ball, vector2* nextPosition, vector2* direct
 	ball->RayMaxDistance = ball->RayMaxDistance - distance;
 	ball->not_again(edge);
 
+	if (Timer)
+		timer::kill(Timer);
+	Timer = 0;
 	SpinDirection = 2 * (PrevCollider != edge) - 1;
 	if (ball->Speed == 0.0f)
 		Speed = MinSpeed;
@@ -108,7 +111,7 @@ void TFlagSpinner::NextFrame()
 	Speed *= SpeedDecrement;
 	if (Speed >= MinSpeed)
 	{
-		timer::set(1.0f / Speed, this, SpinTimer);
+		Timer = timer::set(1.0f / Speed, this, SpinTimer);
 	}
 }
 

@@ -24,22 +24,18 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 	HardHitSoundId = visual.Kicker.HardHitSoundId;
 	Threshold = 1000000000.0;
 
-    // FT:MaxPullback = 50; 3DPB: MaxPullback = 100, PullbackIncrement is floored.
-    if (pb::FullTiltMode)
-    {
-        MaxPullback = 50;
-        PullbackIncrement = MaxPullback / (ListBitmap->size() * 8.0f);
-    }
-    else
-    {
-        MaxPullback = 100;
-        PullbackIncrement = std::floor(MaxPullback / (ListBitmap->size() * 8.0f));
-    }
+	// Maelstrom pulls back one animation step (and plays its ratchet sound) every 200 ms.
+	MaxPullback = pb::FullTiltMode ? 50.0f : 100.0f;
+	PullbackDelay = pb::AlphaMode ? 0.2f : 0.025f;
+	PullbackIncrement = MaxPullback / ListBitmap->size();
+	if (!pb::AlphaMode)
+		PullbackIncrement /= 8.0f;
+	if (!pb::FullTiltMode)
+		PullbackIncrement = std::floor(PullbackIncrement);
 
 	Elasticity = 0.5f;
 	Smoothness = 0.5f;
 	
-	PullbackDelay = 0.025f;
 	float* floatArr = loader::query_float_attribute(groupIndex, 0, 601);
 	table->PlungerPosition = {floatArr[0], floatArr[1]};
 }
@@ -72,7 +68,8 @@ int TPlunger::Message(MessageCode code, float value)
 			PullbackStartedFlag = true;
 			Boost = 0.0;
 			Threshold = 1000000000.0;
-			loader::play_sound(HardHitSoundId, this, "TPlunger1");
+			if (!pb::AlphaMode)
+				loader::play_sound(HardHitSoundId, this, "TPlunger1");
 			PullbackTimer(0, this);
 		}
 		break;
@@ -94,7 +91,8 @@ int TPlunger::Message(MessageCode code, float value)
 		}
 	case MessageCode::PlungerStartFeedTimer:
 		timer::set(0.95999998f, this, BallFeedTimer);
-		loader::play_sound(SoundIndexP1, this, "TPlunger2");
+		if (!pb::AlphaMode)
+			loader::play_sound(SoundIndexP1, this, "TPlunger2");
 		break;
 	case MessageCode::PlungerLaunchBall:
 		PullbackStartedFlag = true;
@@ -104,7 +102,8 @@ int TPlunger::Message(MessageCode code, float value)
 	case MessageCode::PlungerRelaunchBall:
 		SomeCounter++;
 		timer::set(value, this, BallFeedTimer);
-		loader::play_sound(SoundIndexP1, this, "TPlunger2_1");
+		if (!pb::AlphaMode)
+			loader::play_sound(SoundIndexP1, this, "TPlunger2_1");
 		PullbackStartedFlag = true;
 		PullbackTimer(0, this);
 		break;
@@ -167,6 +166,8 @@ void TPlunger::BallFeedTimer(int timerId, void* caller)
 void TPlunger::PullbackTimer(int timerId, void* caller)
 {
 	auto plunger = static_cast<TPlunger*>(caller);
+	if (pb::AlphaMode)
+		loader::play_sound(plunger->SoundIndexP1, plunger, "TPlunger pullback");
 	plunger->Boost += plunger->PullbackIncrement;
 	if (plunger->Boost <= plunger->MaxPullback)
 	{

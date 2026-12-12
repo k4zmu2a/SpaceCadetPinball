@@ -141,6 +141,22 @@ int TKickout::FieldEffect(TBall* ball, vector2* dstVec)
 	return 1;
 }
 
+bool TKickout::StoreCapturedBall()
+{
+	if (!BallCaputeredFlag || !Ball)
+		return false;
+
+	if (Timer)
+		timer::kill(Timer);
+	Timer = 0;
+	Ball->CollisionComp = nullptr;
+	Ball->Disable();
+	Ball = nullptr;
+	BallCaputeredFlag = 0;
+	ActiveFlag = 0;
+	return true;
+}
+
 void TKickout::TimerExpired(int timerId, void* caller)
 {
 	auto kick = static_cast<TKickout*>(caller);

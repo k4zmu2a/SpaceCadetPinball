@@ -5,6 +5,7 @@
 #include "control.h"
 #include "gdrv.h"
 #include "loader.h"
+#include "pb.h"
 #include "render.h"
 #include "TBall.h"
 #include "TEdgeSegment.h"
@@ -47,7 +48,7 @@ void TRollover::Collision(TBall* ball, vector2* nextPosition, vector2* direction
 	{
 		if (RolloverFlag)
 		{
-			timer::set(0.1f, this, TimerExpired);
+			timer::set(pb::AlphaMode ? 0.2f : 0.1f, this, TimerExpired);
 			ActiveFlag = 0;
 		}
 		else

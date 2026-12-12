@@ -10,6 +10,7 @@ public:
 	int Message(MessageCode code, float value) override;
 	void Collision(TBall* ball, vector2* nextPosition, vector2* direction, float distance,
 	               TEdgeSegment* edge) override;
+	bool EjectBall();
 
 	static void TimerExpired(int timerId, void* caller);
 

@@ -36,6 +36,7 @@ float pb::time_now = 0, pb::time_next = 0, pb::time_ticks_remainder = 0;
 float pb::BallMaxSpeed, pb::BallHalfRadius, pb::BallToBallCollisionDistance;
 float pb::IdleTimerMs = 0;
 bool pb::FullTiltMode = false, pb::FullTiltDemoMode = false, pb::cheat_mode = false, pb::demo_mode = false, pb::CreditsActive = false;
+bool pb::AlphaMode = false;
 std::string pb::DatFileName, pb::BasePath;
 ImU32 pb::TextBoxColor;
 int pb::quickFlag = 0;
@@ -82,7 +83,7 @@ int pb::init()
 		proj::init(projMat, projD, projCenterX, projCenterY, zMin, zScaler);
 	}
 
-	render::init(nullptr, resInfo->TableWidth, resInfo->TableHeight);
+	render::init(AlphaMode ? backgroundBmp : nullptr, resInfo->TableWidth, resInfo->TableHeight);
 	gdrv::copy_bitmap(
 		render::vscreen,
 		backgroundBmp->Width,
@@ -134,16 +135,17 @@ int pb::uninit()
 void pb::SelectDatFile(const std::vector<const char*>& dataSearchPaths)
 {
 	DatFileName.clear();
-	FullTiltDemoMode = FullTiltMode = false;
+	AlphaMode = FullTiltDemoMode = FullTiltMode = false;
 
-	std::string datFileNames[3]
+	std::string datFileNames[]
 	{
 		"CADET.DAT",
 		"PINBALL.DAT",
 		"DEMO.DAT",
+		"TEST.DAT",
 	};
 
-	// Default game data test order: CADET.DAT, PINBALL.DAT, DEMO.DAT
+	// Try the alpha after the release and demo data in each directory.
 	if (options::Options.Prefer3DPBGameData)
 	{
 		std::swap(datFileNames[0], datFileNames[1]);
@@ -173,6 +175,7 @@ void pb::SelectDatFile(const std::vector<const char*>& dataSearchPaths)
 						FullTiltMode = true;
 					if (datFileName == "DEMO.DAT")
 						FullTiltDemoMode = FullTiltMode = true;
+					AlphaMode = datFileName == "TEST.DAT";
 					printf("Loading game from: %s\n", datFilePath.c_str());
 					return;
 				}

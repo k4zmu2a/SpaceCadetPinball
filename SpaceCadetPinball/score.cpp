@@ -25,7 +25,13 @@ scoreStruct* score::create(LPCSTR fieldName, gdrv_bitmap8* renderBgBmp)
 	score->BackgroundBmp = renderBgBmp;
 
 	/*Full tilt: score box dimensions index is offset by resolution*/
-	auto dimensionsId = pb::record_table->record_labeled(fieldName) + fullscrn::GetResolution();
+	auto groupId = pb::record_table->record_labeled(fieldName);
+	if (groupId < 0)
+	{
+		delete score;
+		return nullptr;
+	}
+	auto dimensionsId = groupId + fullscrn::GetResolution();
 	auto dimensions = reinterpret_cast<int16_t*>(loader::loader_table->field(dimensionsId,
 	                                                                         FieldTypes::ShortArray));
 	if (!dimensions)
@@ -36,8 +42,19 @@ scoreStruct* score::create(LPCSTR fieldName, gdrv_bitmap8* renderBgBmp)
 	int groupIndex = *dimensions++;
 	score->OffsetX = *dimensions++;
 	score->OffsetY = *dimensions++;
-	score->Width = *dimensions++;
-	score->Height = *dimensions;
+	if (pb::AlphaMode)
+	{
+		// The alpha stores a right-aligned position instead of a score rectangle.
+		auto digit = loader::loader_table->GetBitmap(groupIndex);
+		score->Width = digit->Width * (strcmp(fieldName, "ballcount1") == 0 ? 1 : 10);
+		score->Height = digit->Height;
+		score->OffsetX -= score->Width;
+	}
+	else
+	{
+		score->Width = *dimensions++;
+		score->Height = *dimensions;
+	}
 
 	for (int index = 0; index < 10; index++)
 	{
@@ -49,7 +66,10 @@ scoreStruct* score::create(LPCSTR fieldName, gdrv_bitmap8* renderBgBmp)
 
 scoreStruct* score::dup(scoreStruct* score, int scoreIndex)
 {
-	return new scoreStruct(*score);
+	auto copy = new scoreStruct(*score);
+	if (pb::AlphaMode)
+		copy->OffsetY += scoreIndex * (copy->Height + 2);
+	return copy;
 }
 
 void score::load_msg_font(LPCSTR lpName)

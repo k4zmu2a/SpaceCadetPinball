@@ -214,6 +214,7 @@ int winmain::WinMain(LPCSTR lpCmdLine)
 		};
 		searchPaths.insert(searchPaths.end(), std::begin(PlatformDataPaths), std::end(PlatformDataPaths));
 		pb::SelectDatFile(searchPaths);
+		SDL_SetWindowTitle(window, pb::AlphaMode ? "3D Pinball for Windows - Maelstrom" : pb::get_rc_string(Msg::STRING139));
 
 		// Second step: run updates that depend on .DAT file selection
 		options::InitSecondary();
@@ -227,7 +228,7 @@ int winmain::WinMain(LPCSTR lpCmdLine)
 
 		if (pb::init())
 		{
-			std::string message = "The .dat file is missing.\n"
+			std::string message = "The .dat file is missing or could not be loaded.\n"
 				"Make sure that the game data is present in any of the following locations:\n";
 			for (auto path : searchPaths)
 			{

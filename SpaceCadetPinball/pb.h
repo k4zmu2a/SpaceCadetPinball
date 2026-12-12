@@ -51,6 +51,7 @@ public:
 	static DatFile* record_table;
 	static TPinballTable* MainTable;
 	static bool FullTiltMode, FullTiltDemoMode;
+	static bool AlphaMode;
 	static std::string DatFileName, BasePath;
 	static ImU32 TextBoxColor;
 	static int quickFlag;

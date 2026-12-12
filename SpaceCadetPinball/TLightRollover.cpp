@@ -4,6 +4,7 @@
 
 #include "control.h"
 #include "loader.h"
+#include "pb.h"
 #include "render.h"
 #include "TBall.h"
 #include "timer.h"
@@ -15,7 +16,8 @@ TLightRollover::TLightRollover(TPinballTable* table, int groupIndex) : TRollover
 	Timer = 0;
 	SpriteSet(-1);
 	build_walls(groupIndex);
-	FloatArr = *loader::query_float_attribute(groupIndex, 0, 407);
+	if (!pb::AlphaMode)
+		FloatArr = *loader::query_float_attribute(groupIndex, 0, 407);
 }
 
 int TLightRollover::Message(MessageCode code, float value)
@@ -43,19 +45,20 @@ void TLightRollover::Collision(TBall* ball, vector2* nextPosition, vector2* dire
 	{
 		if (RolloverFlag)
 		{
-			timer::set(0.1f, this, TimerExpired);
+			timer::set(pb::AlphaMode ? 0.2f : 0.1f, this, TimerExpired);
 			ActiveFlag = 0;
-			RolloverFlag = RolloverFlag == 0;
-			if (Timer == 0)
+			if (!pb::AlphaMode && Timer == 0)
 				Timer = timer::set(FloatArr, this, delay_expired);
 		}
 		else
 		{
 			loader::play_sound(SoftHitSoundId, this, "TLightRollover");
 			control::handler(MessageCode::ControlCollision, this);
-			RolloverFlag = RolloverFlag == 0;
-			SpriteSet(0);
 		}
+		RolloverFlag = !RolloverFlag;
+		// In Maelstrom the sprite goes dark as soon as the ball leaves the switch.
+		if (pb::AlphaMode || RolloverFlag)
+			SpriteSet(RolloverFlag ? 0 : -1);
 	}
 }
 

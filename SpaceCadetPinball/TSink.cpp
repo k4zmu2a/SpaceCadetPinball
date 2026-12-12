@@ -73,19 +73,22 @@ void TSink::Collision(TBall* ball, vector2* nextPosition, vector2* direction, fl
 void TSink::TimerExpired(int timerId, void* caller)
 {
 	auto sink = static_cast<TSink*>(caller);
-	auto table = sink->PinballTable;
-	if (table->BallCountInRect(sink->BallPosition, table->CollisionCompOffset * 2.0f))
-	{
+	if (!sink->EjectBall())
 		timer::set(0.5f, sink, TimerExpired);
-	}
-	else 
-	{
-		auto ball = table->AddBall(sink->BallPosition);
-		assertm(ball, "Failure to create ball in sink");
-		ball->CollisionDisabledFlag = true;
-		ball->throw_ball(&sink->BallThrowDirection, sink->ThrowAngleMult, sink->ThrowSpeedMult1,
-			sink->ThrowSpeedMult2);
-		if (sink->SoundIndex3)
-			loader::play_sound(sink->SoundIndex3, ball, "TSink2");
-	}
+}
+
+bool TSink::EjectBall()
+{
+	if (PinballTable->BallCountInRect(BallPosition, PinballTable->CollisionCompOffset * 2.0f))
+		return false;
+
+	auto ball = PinballTable->AddBall(BallPosition);
+	if (!ball)
+		return false;
+
+	ball->CollisionDisabledFlag = true;
+	ball->throw_ball(&BallThrowDirection, ThrowAngleMult, ThrowSpeedMult1, ThrowSpeedMult2);
+	if (SoundIndex3)
+		loader::play_sound(SoundIndex3, ball, "TSink2");
+	return true;
 }

@@ -144,6 +144,12 @@ int loader::get_sound_id(int groupIndex)
 			{
 				// File name is in lower case, while game data is usually in upper case.
 				std::string fileName = loader_table->field(soundGroupId, FieldTypes::String);
+				// TEST.DAT uses "..." for a sound record with no WAV file.
+				if (pb::AlphaMode && fileName == "...")
+				{
+					++sound_list[soundIndex].Loaded;
+					return soundIndex;
+				}
 				if (pb::FullTiltMode)
 				{
 					// FT sounds are in SOUND subfolder

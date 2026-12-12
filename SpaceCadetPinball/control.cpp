@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "control.h"
 
+#include "loader.h"
 #include "midi.h"
 #include "pb.h"
 #include "TBall.h"
@@ -30,6 +31,8 @@
 #include "TWall.h"
 #include "TTextBox.h"
 #include "translations.h"
+
+#include <array>
 
 int control_bump_scores1[] = {500, 1000, 1500, 2000};
 int control_roll_scores1[] = {2000};
@@ -846,6 +849,8 @@ std::reference_wrapper<TLight*> control::WormholeLightArray2[3] =
 void control::make_links(TPinballTable* table)
 {
 	TableG = table;
+	if (pb::AlphaMode)
+		return;
 
 	for (auto& score_component : score_components)
 	{
@@ -889,8 +894,703 @@ TPinballComponent* control::make_component_link(component_tag_base& tag)
 	return nullptr;
 }
 
+namespace
+{
+TLight* MaelstromLight(TPinballTable& table, const char* name)
+{
+	return static_cast<TLight*>(table.find_component(name));
+}
+
+bool MaelstromSkillShot(TPinballTable& table, const char* name)
+{
+	static const char* lanes[] = {"s_onewy1", "s_trip1", "s_trip2", "s_trip3", "s_trip4", "s_trip5"};
+	const auto lane = std::find_if(std::begin(lanes), std::end(lanes),
+	                              [name](const char* entry) { return strcmp(entry, name) == 0; });
+	const auto collect = strcmp(name, "s_onewy4") == 0;
+	if (strcmp(name, "s_onewy7") == 0)
+	{
+		const auto count = table.find_component("escape_chute_lights")->Message(MessageCode::TLightGroupGetOnCount, 0.0f);
+		table.AddScore(count * 1000);
+		return true;
+	}
+	if (!collect && lane == std::end(lanes))
+		return false;
+
+	auto lights = table.find_component("skill_shot_lights");
+	if (collect)
+	{
+		static const int scores[] = {5000, 10000, 25000, 10000, 5000, 2500};
+		const auto count = lights->Message(MessageCode::TLightGroupGetOnCount, 0.0f);
+		if (count > 0 && count <= static_cast<int>(std::end(scores) - std::begin(scores)))
+		{
+			table.AddScore(scores[count - 1]);
+			lights->Message(MessageCode::TLightGroupFlashWhenOn, 5.0f);
+			pb::MissTextBox->Display("Skill Shot Awarded", 4.0f);
+		}
+	}
+	else
+	{
+		lights->Message(MessageCode::TLightGroupTurnOnAtIndex, static_cast<float>(lane - std::begin(lanes)));
+	}
+	return true;
+}
+
+void MaelstromSpinner(TPinballTable& table, bool left)
+{
+	auto boost = MaelstromLight(table, left ? "lite19" : "lite20");
+	table.AddScore(boost->light_on() ? 2500 : 500);
+
+	const auto route = MaelstromLight(table, "lite4")->MessageField;
+	auto arrows = table.find_component("bsink_arrow_lights");
+	arrows->Message(MessageCode::TLightSetMessageField, static_cast<float>(route % 3 + 1));
+	arrows->Message(MessageCode::TLightSetOnStateBmpIndex, static_cast<float>(route && route < 3 ? route : 0));
+	if (route == 0 || route == 3)
+		arrows->Message(MessageCode::TLightResetAndTurnOn, 0.0f);
+
+	static const char* circles[] = {"inner_circle", "middle_circle", "outer_circle"};
+	for (int index = 0; index < 3; ++index)
+	{
+		auto lights = table.find_component(circles[index]);
+		const auto animation = lights->Message(MessageCode::TLightGroupGetMessage2, 0.0f);
+		const auto forward = !left != (index == 1);
+		const auto from = forward ? MessageCode::TLightGroupAnimationBackward : MessageCode::TLightGroupAnimationForward;
+		const auto to = forward ? MessageCode::TLightGroupAnimationForward : MessageCode::TLightGroupAnimationBackward;
+		if (animation == static_cast<int>(from))
+			lights->Message(to, -1.0f);
+	}
+}
+
+void MaelstromSink(TPinballTable& table, TSink& sink)
+{
+	// Each sink's arrow selects a destination; a full arrow awards a flipper light.
+	static const char* sinkNames[] = {"v_sink1", "v_sink2", "v_sink3"};
+	static const char* arrows[] = {"lite4", "lite2", "lite3"};
+	static const char* exits[] = {"lite5", "lite6", "lite7"};
+	static const int destinations[][3] = {{0, 2, 1}, {1, 2, 0}, {2, 1, 0}};
+	const auto name = std::find_if(std::begin(sinkNames), std::end(sinkNames),
+	                               [&sink](const char* entry) { return strcmp(entry, sink.GroupName) == 0; });
+	assert(name != std::end(sinkNames));
+	const auto index = name - std::begin(sinkNames);
+	const auto route = Clamp(MaelstromLight(table, arrows[index])->MessageField, 0, 3);
+	auto group = table.find_component("bsink_arrow_lights");
+	group->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+	group->Message(MessageCode::TLightSetMessageField, 0.0f);
+	if (route == 3)
+		table.find_component("flipper_lights")->Message(MessageCode::TLightGroupResetAndTurnOn, 2.0f);
+
+	const auto destination = destinations[index][route % 3];
+	auto outlet = static_cast<TSink*>(table.find_component(sinkNames[destination]));
+	for (auto lamp : {arrows[destination], exits[destination]})
+		MaelstromLight(table, lamp)->Message(MessageCode::TLightFlasherStartTimed, outlet->TimerTime);
+	outlet->Message(MessageCode::TSinkResetTimer, -1.0f);
+	static const int scores[] = {1000, 2000, 2000, 5000};
+	table.AddScore(scores[route]);
+}
+
+void MaelstromRamp(TPinballTable& table)
+{
+	auto bonus = MaelstromLight(table, "lite55");
+	if (MaelstromLight(table, "lite56")->light_on())
+	{
+		const auto count = table.find_component("flipper_lights")->Message(MessageCode::TLightGroupGetOnCount, 0.0f);
+		for (auto name : {"inner_circle", "middle_circle", "outer_circle"})
+		{
+			auto lights = table.find_component(name);
+			if (lights->Message(MessageCode::TLightGroupGetMessage2, 0.0f))
+			{
+				for (int index = 0; index < count; ++index)
+					lights->Message(MessageCode::TLightGroupResetAndTurnOn, 2.0f);
+			}
+		}
+		for (auto name : {"bumper_target_lights", "lite56", "flipper_lights"})
+			table.find_component(name)->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		pb::MissTextBox->Display("Light Added", 4.0f);
+	}
+	else if (bonus->light_on())
+	{
+		table.AddScore(50000);
+		bonus->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		pb::MissTextBox->Display("Ramp Bonus Awarded", 4.0f);
+	}
+	else if (MaelstromLight(table, "lite54")->light_on())
+	{
+		table.AddScore(table.ReflexShotScore);
+		pb::MissTextBox->Display("Repeat Bonus", 4.0f);
+	}
+}
+
+void MaelstromBumperLanes(TPinballTable& table, const char* name)
+{
+	struct Lanes
+	{
+		const char* Group;
+		const char* Message;
+		const char* Rollovers[3];
+		const char* Bumpers[4];
+	};
+	static const Lanes lanes[] =
+	{
+		{"bmpr_inc_lights", "Bumpers Boosted",
+		 {"a_roll3", "a_roll2", "a_roll1"}, {"a_bump1", "a_bump2", "a_bump3", "a_bump4"}},
+		{"ramp_bmpr_inc_lights", "Ramp Bumpers Boosted",
+		 {"a_roll112", "a_roll111", "a_roll110"}, {"a_bump5", "a_bump6", "a_bump7", nullptr}},
+	};
+	for (const auto& bank : lanes)
+	{
+		const auto lane = std::find_if(std::begin(bank.Rollovers), std::end(bank.Rollovers),
+		                              [name](const char* rollover) { return strcmp(rollover, name) == 0; });
+		if (lane == std::end(bank.Rollovers))
+			continue;
+
+		auto group = static_cast<TLightGroup*>(table.find_component(bank.Group));
+		auto light = group->List.at(lane - std::begin(bank.Rollovers));
+		if (!light->FlasherOnFlag &&
+			light->Message(MessageCode::TLightResetAndToggle, 0.0f) &&
+			group->Message(MessageCode::TLightGroupGetOnCount, 0.0f) ==
+			group->Message(MessageCode::TLightGroupGetLightCount, 0.0f))
+		{
+			group->Message(MessageCode::TLightGroupFlashWhenOn, 5.0f);
+			for (auto bumper : bank.Bumpers)
+			{
+				if (bumper)
+					table.find_component(bumper)->Message(MessageCode::TBumperIncBmpIndex, 0.0f);
+			}
+			pb::MissTextBox->Display(bank.Message, 4.0f);
+		}
+		return;
+	}
+}
+
+bool MaelstromDropTarget(TPinballTable& table, TPinballComponent& component)
+{
+	enum class Award { RightBank, CircleAdvance, Multiplier };
+	struct TargetBank
+	{
+		const char* Lights;
+		const char* Targets[3];
+		int CompletionScore;
+		Award Reward;
+	};
+	static const TargetBank banks[] =
+	{
+		{"right_target_lights", {"a_targ1", "a_targ2", "a_targ3"}, 5000, Award::RightBank},
+		{"bumper_target_lights", {"a_targ4", "a_targ5", "a_targ6"}, 10000, Award::CircleAdvance},
+		{"top_target_lights", {"a_targ7", "a_targ8", "a_targ9"}, 15000, Award::Multiplier},
+	};
+	for (const auto& bank : banks)
+	{
+		const auto matches = [&component](const char* target) { return strcmp(target, component.GroupName) == 0; };
+		if (std::none_of(std::begin(bank.Targets), std::end(bank.Targets), matches))
+			continue;
+
+		if (component.MessageField)
+			return true;
+		component.MessageField = 1;
+		std::array<TPinballComponent*, 3> targets;
+		std::transform(std::begin(bank.Targets), std::end(bank.Targets), targets.begin(),
+		               [&table](const char* name) { return table.find_component(name); });
+		if (!std::all_of(targets.begin(), targets.end(), [](const TPinballComponent* target) { return target->MessageField != 0; }))
+		{
+			table.AddScore(500);
+			return true;
+		}
+
+		auto lights = table.find_component(bank.Lights);
+		const auto advanced = lights->Message(MessageCode::TLightGroupResetAndTurnOn,
+		                                     bank.Reward == Award::Multiplier ? 1.0f : 2.0f);
+		const auto count = lights->Message(MessageCode::TLightGroupGetOnCount, 0.0f);
+		const auto size = lights->Message(MessageCode::TLightGroupGetLightCount, 0.0f);
+		if (bank.Reward == Award::Multiplier)
+		{
+			if (advanced && table.ScoreMultiplier < size)
+				++table.ScoreMultiplier;
+			lights->Message(MessageCode::TLightGroupRestartNotifyTimer, 15.0f);
+		}
+		else if (bank.Reward == Award::CircleAdvance)
+		{
+			if (count >= 3)
+				table.find_component("inner_circle")->Message(MessageCode::TLightGroupAnimationBackward, -1.0f);
+			if (count >= 2)
+				table.find_component("middle_circle")->Message(MessageCode::TLightGroupAnimationForward, -1.0f);
+			if (count >= 1)
+				table.find_component("outer_circle")->Message(MessageCode::TLightGroupAnimationBackward, -1.0f);
+		auto advance = MaelstromLight(table, "lite56");
+		advance->Message(MessageCode::TLightTurnOn, 0.0f);
+		advance->Message(MessageCode::TLightFlasherStartTimedThenStayOff, 60.0f);
+		table.find_component("flipper_lights")->Message(MessageCode::TLightGroupResetAndTurnOn, 4.0f);
+		}
+		else if (count == size)
+		{
+			lights->Message(MessageCode::TLightResetTimed, 0.0f);
+			lights->Message(MessageCode::TLightGroupFlashWhenOn, 1.0f);
+		}
+		for (auto target : targets)
+		{
+			target->MessageField = 0;
+			target->Message(MessageCode::TPopupTargetEnable, 0.0f);
+		}
+		table.AddScore(bank.CompletionScore);
+		return true;
+	}
+	return false;
+}
+
+void MaelstromRampTargetAward(TPinballTable& table, int completedBankScore)
+{
+	switch (std::rand() % 5)
+	{
+	case 0:
+		MaelstromLight(table, "lite19")->Message(MessageCode::TLightFlasherStartTimed, 15.0f);
+		MaelstromLight(table, "lite20")->Message(MessageCode::TLightFlasherStartTimed, 15.0f);
+		break;
+	case 1:
+		MaelstromLight(table, "lite17")->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 3.0f);
+		pb::MissTextBox->Display("Extra Ball Available", 4.0f);
+		break;
+	case 2:
+		MaelstromLight(table, "lite16")->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 3.0f);
+		break;
+	case 3:
+		MaelstromLight(table, "lite26")->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 3.0f);
+		pb::MissTextBox->Display("Hyperspace Bonus Available", 4.0f);
+		break;
+	case 4:
+		table.ScoreAdded = completedBankScore;
+		break;
+	}
+}
+
+bool MaelstromSoloTarget(TPinballTable& table, const char* name)
+{
+	enum class Award { Replay, Ramp, Jackpot, Bonus };
+	struct TargetBank
+	{
+		const char* Lights;
+		const char* Targets[3];
+		int Score;
+		Award Reward;
+	};
+	static const TargetBank banks[] =
+	{
+		{"top_circle_tgt_lights", {"a_targ10", "a_targ11", "a_targ12"}, 750, Award::Replay},
+		{"ramp_tgt_lights", {"a_targ13", "a_targ14", "a_targ15"}, 1000, Award::Ramp},
+		{"lchute_tgt_lights", {"a_targ16", "a_targ17", "a_targ18"}, 750, Award::Jackpot},
+		{"bpr_solotgt_lights", {"a_targ19", "a_targ20", "a_targ21"}, 1000, Award::Bonus},
+	};
+	for (const auto& bank : banks)
+	{
+		const auto target = std::find_if(std::begin(bank.Targets), std::end(bank.Targets),
+		                                [name](const char* entry) { return strcmp(entry, name) == 0; });
+		if (target == std::end(bank.Targets))
+			continue;
+		auto lights = static_cast<TLightGroup*>(table.find_component(bank.Lights));
+		auto light = lights->List.at(target - std::begin(bank.Targets));
+		if (!light->light_on())
+		{
+			light->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 1.0f);
+			if (lights->Message(MessageCode::TLightGroupGetOnCount, 0.0f) ==
+			    lights->Message(MessageCode::TLightGroupGetLightCount, 0.0f))
+			{
+				lights->Message(MessageCode::TLightGroupFlashWhenOn, 1.0f);
+				switch (bank.Reward)
+				{
+				case Award::Replay:
+					++table.AlphaReplays;
+					pb::MissTextBox->Display("Replay Awarded", 4.0f);
+					break;
+				case Award::Ramp:
+					MaelstromRampTargetAward(table, bank.Score * static_cast<int>(lights->List.size()));
+					break;
+				case Award::Jackpot:
+					table.AddScore(table.JackpotScore);
+					table.JackpotScore = 0;
+					pb::MissTextBox->Display("Jackpot Awarded", 4.0f);
+					break;
+				case Award::Bonus:
+					table.AddScore(table.BonusScore);
+					pb::MissTextBox->Display("Bonus Awarded", 4.0f);
+					break;
+				}
+			}
+		}
+		table.AddScore(bank.Score);
+		return true;
+	}
+	return false;
+}
+
+void MaelstromMultiballLights(TPinballTable& table)
+{
+	static const char* names[] = {"lite38", "lite39", "lite40"};
+	for (int index = 0; index < 3; ++index)
+	{
+		const auto lit = table.MultiballFlag && index < table.MultiballCount;
+		table.find_component(names[index])->Message(
+			lit ? MessageCode::TLightResetAndTurnOn : MessageCode::TLightResetAndTurnOff, 0.0f);
+	}
+}
+
+bool MaelstromStartMultiball(TPinballTable& table)
+{
+	if (table.MultiballCount > 1)
+		return false;
+
+	// A direct Hyperspace award includes the ball already on the playfield.
+	static const char* sinks[] = {"v_sink1", "v_sink2", "v_sink3"};
+	for (auto name : sinks)
+	{
+		auto sink = static_cast<TSink*>(table.find_component(name));
+		if (sink->EjectBall())
+			++table.MultiballCount;
+		if (table.MultiballCount == 3)
+			break;
+	}
+	if (table.MultiballCount <= 1)
+		return false;
+
+	table.MultiballFlag = true;
+	table.BallLockedCounter = 0;
+	table.find_component("a_kout1")->ActiveFlag = 0;
+	MaelstromMultiballLights(table);
+	pb::MissTextBox->Display("Multiball", 4.0f);
+	return true;
+}
+
+void MaelstromEnableBlocker(TPinballTable& table)
+{
+	auto blocker = static_cast<TBlocker*>(table.find_component("v_bloc1"));
+	blocker->MessageField = 1;
+	blocker->Message(MessageCode::TBlockerEnable, blocker->InitialDuration);
+	table.find_component("lite1")->Message(MessageCode::TLightTurnOnTimed, blocker->InitialDuration);
+}
+
+void MaelstromHyperspace(TPinballTable& table)
+{
+	if (table.MultiballFlag)
+	{
+		table.AddScore(5000);
+		return;
+	}
+
+	auto lights = table.find_component("hyperspace_lights");
+	const auto level = lights->Message(MessageCode::TLightGroupGetOnCount, 0.0f);
+	lights->Message(MessageCode::TLightGroupResetAndTurnOn, 2.0f);
+	switch (level)
+	{
+	case 1:
+		++table.ExtraBalls;
+		pb::MissTextBox->Display("Extra Ball", 4.0f);
+		break;
+	case 2:
+		MaelstromEnableBlocker(table);
+		pb::MissTextBox->Display("Ball Blocker", 4.0f);
+		break;
+	case 3:
+		table.find_component("a_kout1")->ActiveFlag = 1;
+		pb::MissTextBox->Display("Ball Lock Available", 4.0f);
+		break;
+	case 4:
+		lights->Message(MessageCode::TLightResetTimed, 0.0f);
+		lights->Message(MessageCode::TLightGroupFlashWhenOn, 1.0f);
+		MaelstromStartMultiball(table);
+		break;
+	default:
+		table.AddScore(5000);
+		break;
+	}
+	auto finalBattle = MaelstromLight(table, "lite130");
+	if (finalBattle->light_on())
+	{
+		finalBattle->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		for (auto bank : {"right_target_lights", "top_target_lights", "bumper_target_lights"})
+			table.find_component(bank)->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 3.0f);
+		for (auto lamp : {"lite19", "lite20"})
+			MaelstromLight(table, lamp)->Message(MessageCode::TLightFlasherStartTimed, 15.0f);
+		MaelstromEnableBlocker(table);
+		table.find_component("a_kout1")->ActiveFlag = 1;
+		table.JackpotScore += 5000000;
+		table.BonusScore += 5000000;
+		table.AddScore(5000000);
+		pb::MissTextBox->Display("Final Battle Won", 5.0f);
+	}
+	else if (MaelstromLight(table, "lite26")->light_on())
+	{
+		table.AddScore(100000);
+		pb::MissTextBox->Display("Hyperspace Bonus Awarded", 4.0f);
+	}
+	else if (MaelstromLight(table, "lite25")->light_on())
+	{
+		table.AddScore(table.ReflexShotScore);
+		pb::MissTextBox->Display("Repeat Bonus", 4.0f);
+	}
+	MaelstromLight(table, "lite25")->Message(MessageCode::TLightTurnOnTimed, 5.0f);
+}
+
+void MaelstromControl(TPinballTable& table, MessageCode code, TPinballComponent* component)
+{
+	if (component == table.Drain)
+	{
+		if (code == MessageCode::ControlCollision)
+		{
+			if (table.MultiballFlag)
+			{
+				table.MultiballFlag = table.MultiballCount > 1;
+				MaelstromMultiballLights(table);
+			}
+			loader::play_sound(table.Drain->HardHitSoundId, component, "Maelstrom drain");
+		}
+		else if (code == MessageCode::ControlTimerExpired)
+		{
+			const auto tilted = table.TiltLockFlag != 0;
+			table.Message(MessageCode::ClearTiltLock, 0.0f);
+			if (table.AlphaReplays > 0 && !tilted && !control::table_unlimited_balls)
+			{
+				--table.AlphaReplays;
+				table.Plunger->Message(MessageCode::PlungerStartFeedTimer, 0.0f);
+				return;
+			}
+			if (!tilted && table.BonusScore > 0)
+				table.AddScore(table.BonusScore);
+			table.BonusScore = 0;
+			table.ScoreAdded = 0;
+			table.AlphaReplays = 0;
+			auto drainLights = static_cast<TLightGroup*>(table.find_component("drain_reset_lights"));
+			drainLights->Message(MessageCode::TLightResetTimed, 0.0f);
+			drainLights->Message(MessageCode::TLightGroupFlashWhenOn, 0.2f);
+			table.find_component("a_kout1")->ActiveFlag = 0;
+			table.ScoreMultiplier = 0;
+			table.find_component("top_target_lights")->Message(MessageCode::TLightGroupRestartNotifyTimer, 0.0f);
+
+			if (!control::table_unlimited_balls)
+			{
+				if (table.ExtraBalls > 0)
+				{
+					--table.ExtraBalls;
+					pb::InfoTextBox->Display("Shoot Again", 2.0f);
+				}
+				else
+				{
+					table.ChangeBallCount(table.BallCount - 1);
+					if (table.BallCount == 0 && table.CurrentPlayer + 1 == table.PlayerCount)
+					{
+						table.Message(MessageCode::GameOver, 0.0f);
+						return;
+					}
+					table.Message(MessageCode::SwitchToNextPlayer, 0.0f);
+				}
+			}
+			table.Plunger->Message(MessageCode::PlungerStartFeedTimer, 0.0f);
+		}
+		return;
+	}
+
+	const auto name = component->GroupName;
+	if (!name)
+		return;
+	if (code == MessageCode::PlungerStartFeedTimer && component == table.Plunger)
+	{
+		auto lights = table.find_component("skill_shot_lights");
+		lights->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		table.find_component("v_gate1")->Message(MessageCode::TGateDisable, 0.0f);
+		table.find_component("v_gate2")->Message(MessageCode::TGateDisable, 0.0f);
+		for (auto lamp : {"lite54", "lite25"})
+			MaelstromLight(table, lamp)->Message(MessageCode::TLightTurnOnTimed, 5.0f);
+		return;
+	}
+	if (code == MessageCode::TFlipperExtend && (component == table.FlipperL || component == table.FlipperR))
+	{
+		const auto step = component == table.FlipperL ? MessageCode::TLightGroupStepBackward : MessageCode::TLightGroupStepForward;
+		for (auto bank : {"bmpr_inc_lights", "ramp_bmpr_inc_lights"})
+			table.find_component(bank)->Message(step, 0.0f);
+		return;
+	}
+	if (strcmp(name, "v_gate1") == 0 || strcmp(name, "v_gate2") == 0)
+	{
+		auto light = MaelstromLight(table, strcmp(name, "v_gate1") == 0 ? "lite30" : "lite29");
+		if (code == MessageCode::TGateDisable)
+			light->Message(MessageCode::TLightFlasherStart, 0.0f);
+		else if (code == MessageCode::TGateEnable || code == MessageCode::Reset)
+			light->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		return;
+	}
+	if (code == MessageCode::ControlTimerExpired && (strcmp(name, "a_kick1") == 0 || strcmp(name, "a_kick2") == 0))
+	{
+		table.find_component(strcmp(name, "a_kick1") == 0 ? "v_gate1" : "v_gate2")->Message(MessageCode::TGateEnable, 0.0f);
+		MaelstromLight(table, "lite110")->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		return;
+	}
+	if (code == MessageCode::ControlNotifyTimerExpired && strcmp(name, "top_target_lights") == 0)
+	{
+		if (table.ScoreMultiplier > 0)
+		{
+			--table.ScoreMultiplier;
+			auto group = static_cast<TLightGroup*>(component);
+			const auto lightIndex = group->next_light_down();
+			if (lightIndex >= 0)
+			{
+				auto light = group->List[lightIndex];
+				light->Message(MessageCode::TLightTurnOff, 0.0f);
+				light->Message(MessageCode::TLightFlasherStartTimedThenStayOff, 2.0f);
+			}
+			if (table.ScoreMultiplier > 0)
+				component->Message(MessageCode::TLightGroupRestartNotifyTimer, 15.0f);
+		}
+		return;
+	}
+	if (code == MessageCode::ControlTimerExpired && strcmp(name, "v_bloc1") == 0)
+	{
+		auto blocker = static_cast<TBlocker*>(component);
+		auto light = table.find_component("lite1");
+		if (blocker->MessageField == 1)
+		{
+			blocker->MessageField = 2;
+			blocker->Message(MessageCode::TBlockerRestartTimeout, blocker->ExtendedDuration);
+			light->Message(MessageCode::TLightFlasherStartTimedThenStayOff, blocker->ExtendedDuration);
+		}
+		else
+		{
+			blocker->Message(MessageCode::TBlockerDisable, 0.0f);
+			light->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+		}
+		return;
+	}
+	if (code != MessageCode::ControlCollision || table.TiltLockFlag)
+		return;
+	if (MaelstromSkillShot(table, name))
+		return;
+
+	if (auto bumper = dynamic_cast<TBumper*>(component))
+	{
+		table.AddScore(control_bump_scores1[bumper->BmpIndex]);
+		return;
+	}
+	if (auto sink = dynamic_cast<TSink*>(component))
+	{
+		MaelstromSink(table, *sink);
+		return;
+	}
+	else if (auto kickout = dynamic_cast<TKickout*>(component))
+	{
+		if (strcmp(name, "a_kout1") == 0 && table.MultiballCount == 1 && kickout->StoreCapturedBall())
+		{
+			--table.MultiballCount;
+			if (table.BallLockedCounter < 2)
+			{
+				++table.BallLockedCounter;
+				pb::MissTextBox->Display("Ball Locked", 4.0f);
+			}
+			else if (MaelstromStartMultiball(table))
+				return;
+
+			if (table.MultiballCount == 0)
+				table.Plunger->Message(MessageCode::PlungerStartFeedTimer, 0.0f);
+			return;
+		}
+
+		kickout->Message(MessageCode::TKickoutRestartTimer, -1.0f);
+		if (strcmp(name, "a_kout2") == 0)
+		{
+			MaelstromHyperspace(table);
+			return;
+		}
+	}
+	else if (dynamic_cast<TPopupTarget*>(component))
+	{
+		if (MaelstromDropTarget(table, *component))
+			return;
+		component->Message(MessageCode::TPopupTargetEnable, 0.0f);
+	}
+	else if (dynamic_cast<TSoloTarget*>(component) && MaelstromSoloTarget(table, name))
+		return;
+	else if (dynamic_cast<TFlagSpinner*>(component))
+	{
+		MaelstromSpinner(table, strcmp(name, "a_flag1") == 0);
+		return;
+	}
+	else if (dynamic_cast<TRollover*>(component))
+	{
+		MaelstromBumperLanes(table, name);
+		if (strcmp(name, "a_roll4") == 0 || strcmp(name, "a_roll8") == 0)
+		{
+			auto extraBall = MaelstromLight(table, strcmp(name, "a_roll4") == 0 ? "lite17" : "lite18");
+			if (extraBall->light_on())
+			{
+				++table.ExtraBalls;
+				MaelstromLight(table, "lite17")->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+				MaelstromLight(table, "lite18")->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+				pb::MissTextBox->Display("Extra Ball", 4.0f);
+			}
+		}
+		else if (strcmp(name, "a_roll5") == 0)
+		{
+			auto bonus = MaelstromLight(table, "lite16");
+			if (bonus->light_on())
+			{
+				table.BonusScore += 1000000;
+				bonus->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+				pb::MissTextBox->Display("Bonus up 1 Million", 4.0f);
+			}
+			MaelstromLight(table, "lite25")->Message(MessageCode::TLightTurnOnTimed, 5.0f);
+		}
+		else if (strcmp(name, "a_roll6") == 0 || strcmp(name, "a_roll7") == 0)
+		{
+			const auto left = strcmp(name, "a_roll6") == 0;
+			auto light = MaelstromLight(table, left ? "lite27" : "lite28");
+			if (light->light_on())
+			{
+				table.find_component("v_gate1")->Message(MessageCode::TGateDisable, 0.0f);
+				table.find_component("v_gate2")->Message(MessageCode::TGateDisable, 0.0f);
+				light->Message(MessageCode::TLightResetAndTurnOff, 0.0f);
+			}
+			MaelstromLight(table, left ? "lite25" : "lite54")->Message(MessageCode::TLightTurnOnTimed, 5.0f);
+		}
+	}
+	if (strcmp(name, "ramp") == 0)
+	{
+		MaelstromRamp(table);
+		return;
+	}
+	if (strcmp(name, "v_rebo1") == 0 || strcmp(name, "v_rebo2") == 0)
+		MaelstromLight(table, strcmp(name, "v_rebo1") == 0 ? "lite84" : "lite85")->Message(MessageCode::TLightTurnOnTimed, 0.1f);
+	if (strcmp(name, "a_targ22") == 0)
+	{
+		MaelstromLight(table, "lite110")->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 1.0f);
+		for (auto lamp : {"lite27", "lite28"})
+		{
+			auto light = MaelstromLight(table, lamp);
+			if (!light->light_on())
+				light->Message(MessageCode::TLightFlasherStartTimedThenStayOn, 2.0f);
+		}
+	}
+
+	static const std::pair<const char*, int> scores[] =
+	{
+		{"a_kout3", 5000},
+		{"v_rebo1", 500}, {"v_rebo2", 500}, {"v_rebo3", 500}, {"v_rebo4", 500},
+		{"a_roll1", 500}, {"a_roll2", 500}, {"a_roll3", 500}, {"a_roll4", 20000},
+		{"a_roll5", 10000}, {"a_roll6", 5000}, {"a_roll7", 20000}, {"a_roll8", 5000},
+		{"a_roll9", 10000}, {"a_roll110", 500}, {"a_roll111", 500}, {"a_roll112", 500},
+		{"a_targ22", 750},
+	};
+	for (const auto& score : scores)
+	{
+		if (strcmp(name, score.first) == 0)
+		{
+			table.AddScore(score.second);
+			break;
+		}
+	}
+}
+}
+
 void control::handler(MessageCode code, TPinballComponent* cmp)
 {
+	if (pb::AlphaMode)
+	{
+		if (TableG)
+			MaelstromControl(*TableG, code, cmp);
+		return;
+	}
 	component_control* control = cmp->Control;
 	
 	if (control)
@@ -902,6 +1602,9 @@ void control::handler(MessageCode code, TPinballComponent* cmp)
 
 void control::pbctrl_bdoor_controller(char key)
 {
+	if (pb::AlphaMode)
+		return;
+
 	// Buffer large enough for longest cheat + null
 	static char cheatBuffer[11 + 1]{};
 	static const char* bufferEnd = &cheatBuffer[11];
@@ -1097,6 +1800,9 @@ void control::table_set_replay(float value)
 
 void control::cheat_bump_rank()
 {
+	if (pb::AlphaMode)
+		return;
+
 	char Buffer[64]{};
 
 	auto rank = middle_circle->Message(MessageCode::TLightGroupGetOnCount, 0.0);
@@ -1112,9 +1818,9 @@ void control::cheat_bump_rank()
 
 void control::UnstuckBall(TBall& ball, int dt)
 {
-	if (!CheckBallInControlBounds(ball, *flip1) &&
-		!CheckBallInControlBounds(ball, *flip2) &&
-		!CheckBallInControlBounds(ball, *plunger))
+	if (!CheckBallInControlBounds(ball, *TableG->FlipperL) &&
+		!CheckBallInControlBounds(ball, *TableG->FlipperR) &&
+		!CheckBallInControlBounds(ball, *TableG->Plunger))
 	{
 		if (ball.StuckCounter <= 20)
 		{
@@ -1125,7 +1831,7 @@ void control::UnstuckBall(TBall& ball, int dt)
 		{
 			ball.Disable();
 			TableG->MultiballCount--;
-			plunger->Message(MessageCode::PlungerRelaunchBall, 0);
+			TableG->Plunger->Message(MessageCode::PlungerRelaunchBall, 0);
 		}
 	}
 }
@@ -2904,7 +3610,8 @@ void control::table_control_handler(MessageCode code)
 	if (code == MessageCode::SetTiltLock)
 	{
 		table_unlimited_balls = false;
-		lite77->Message(MessageCode::TLightFlasherStartTimed, 0.0);
+		if (!pb::AlphaMode)
+			lite77->Message(MessageCode::TLightFlasherStartTimed, 0.0);
 	}
 }
 

@@ -31,7 +31,7 @@ public:
 
 	std::vector<TLight*> List;
 	float Timer1Time{};
-	float Timer1TimeDefault;
+	float Timer1TimeDefault{};
 	MessageCode MessageField2{};
 	int AnimationFlag{};
 	int NotifyTimer;
